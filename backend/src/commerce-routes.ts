@@ -2,6 +2,7 @@ import type { Application, Request, Response } from "express";
 import { z } from "zod";
 import { requireAdmin } from "./auth.js";
 import { pool } from "./db.js";
+import { safeEqual } from "./security.js";
 import { fetchMercadoPagoPayment } from "./commerce-providers.js";
 import {
   buildReceiptHtml,
@@ -17,6 +18,14 @@ const fail = (res: Response, error: unknown) => {
   const status = typeof error === "object" && error && "status" in error ? Number((error as { status: number }).status) : 500;
   return res.status(status).json({ error: error instanceof Error ? error.message : "Erro interno" });
 };
+
+// Pagamento com valor divergente fica retido para revisão manual. Respondemos 200 para o
+// provedor não reenviar o mesmo evento sem parar; o evento já ficou registrado.
+const isAmountMismatch = (error: unknown) =>
+  typeof error === "object" && error !== null && (error as { code?: string }).code === "PAYMENT_AMOUNT_MISMATCH";
+const failWebhook = (res: Response, error: unknown) => isAmountMismatch(error)
+  ? res.status(200).json({ received: true, held: "amount_mismatch" })
+  : fail(res, error);
 
 const one = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value || "";
 const queryOne = (value: unknown): string => Array.isArray(value) ? String(value[0] || "") : value == null ? "" : String(value);
@@ -55,7 +64,7 @@ export function registerCommerceRoutes(app: Application) {
   });
 
   app.post("/api/webhooks/woovi/:secret", async (req: Request, res: Response) => {
-    if (!process.env.WOOVI_WEBHOOK_SECRET || one(req.params.secret) !== process.env.WOOVI_WEBHOOK_SECRET) {
+    if (!safeEqual(one(req.params.secret), process.env.WOOVI_WEBHOOK_SECRET)) {
       return res.status(401).json({ error: "Webhook não autorizado" });
     }
     const body = req.body as Record<string, unknown>;
@@ -74,11 +83,12 @@ export function registerCommerceRoutes(app: Application) {
         provider: "woovi",
         providerReference: String(charge.identifier || charge.transactionID || quoteCode),
         providerFeeBrl: centsToBrl(pix.fee || charge.fee),
+        paidAmountBrl: centsToBrl(pix.value ?? charge.value),
         raw: body,
         eventKey: `woovi:${event}:${charge.identifier || charge.transactionID || quoteCode}`,
       });
       return res.status(200).json({ received: true });
-    } catch (error) { return fail(res, error); }
+    } catch (error) { return failWebhook(res, error); }
   });
 
   app.post("/api/webhooks/mercadopago", async (req: Request, res: Response) => {
@@ -102,11 +112,12 @@ export function registerCommerceRoutes(app: Application) {
         provider: "mercadopago",
         providerReference: paymentId,
         providerFeeBrl: fee,
+        paidAmountBrl: Number(payment.transaction_amount),
         raw: payment,
         eventKey: `mercadopago:payment:${paymentId}:approved`,
       });
       return res.status(200).json({ received: true });
-    } catch (error) { return fail(res, error); }
+    } catch (error) { return failWebhook(res, error); }
   });
 
   app.get("/api/admin/commerce/dashboard", requireAdmin, async (_req: Request, res: Response) => {

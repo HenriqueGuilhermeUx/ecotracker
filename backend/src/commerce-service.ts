@@ -1,4 +1,5 @@
 import { pool, withTransaction } from "./db.js";
+import { isUnderpaid } from "./security.js";
 import {
   callCommerceExecutor,
   createMercadoPagoCheckout,
@@ -178,6 +179,8 @@ export async function markPaymentApproved(input: {
   provider: string;
   providerReference: string;
   providerFeeBrl?: number;
+  /** Valor efetivamente pago, informado pelo provedor. Obrigatório: sem ele não há como conferir o pagamento. */
+  paidAmountBrl: number | undefined;
   raw?: unknown;
   eventKey?: string;
 }): Promise<{ quoteId: number; alreadyPaid: boolean }> {
@@ -186,6 +189,13 @@ export async function markPaymentApproved(input: {
     const quote = quoteResult.rows[0];
     if (!quote) throw Object.assign(new Error("Cotação não encontrada para o pagamento"), { status: 404 });
     if (quote.payment_status === "paid") return { quoteId: Number(quote.id), alreadyPaid: true };
+
+    // Um pagamento só libera a operação se cobrir o valor final da cotação.
+    const due = Number(quote.final_total || 0);
+    const paid = input.paidAmountBrl;
+    if (paid == null || !Number.isFinite(paid) || due <= 0 || isUnderpaid(paid, due)) {
+      return { quoteId: Number(quote.id), alreadyPaid: false, rejected: { due, paid: paid ?? null } };
+    }
 
     const actualFee = input.providerFeeBrl == null ? Number(quote.payment_fee_brl || 0) : Math.max(0, input.providerFeeBrl);
     const revenue = Number(quote.final_total || 0);
@@ -206,8 +216,22 @@ export async function markPaymentApproved(input: {
        WHERE quote_id=$1 AND provider=$2`,
       [quote.id, input.provider, actualFee, JSON.stringify(input.raw || {})],
     );
-    return { quoteId: Number(quote.id), alreadyPaid: false };
+    return { quoteId: Number(quote.id), alreadyPaid: false, rejected: null };
   });
+
+  const rejected = "rejected" in result ? result.rejected : null;
+  if (rejected) {
+    await logEvent(result.quoteId, "payment.amount_mismatch", input.provider, {
+      due: rejected.due,
+      paid: rejected.paid,
+      providerReference: input.providerReference,
+      raw: input.raw || {},
+    }, input.eventKey ? `${input.eventKey}:amount_mismatch` : undefined);
+    throw Object.assign(
+      new Error("Valor pago não confere com o valor da cotação; pagamento retido para revisão manual"),
+      { status: 409, code: "PAYMENT_AMOUNT_MISMATCH" },
+    );
+  }
 
   await logEvent(result.quoteId, "payment.approved", input.provider, input.raw || {}, input.eventKey);
   if (!result.alreadyPaid) await enqueueAutomationJob(result.quoteId, "source_asset");

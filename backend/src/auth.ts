@@ -1,10 +1,21 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
-const secret = process.env.JWT_SECRET || "development-secret";
+const DEV_SECRET = "development-secret";
+const configuredSecret = process.env.JWT_SECRET?.trim();
+
+if (!configuredSecret && process.env.NODE_ENV === "production") {
+  // Sem segredo, qualquer pessoa que conheça o valor padrão poderia forjar um token de admin.
+  throw new Error("JWT_SECRET é obrigatório em produção.");
+}
+if (configuredSecret && configuredSecret.length < 32 && process.env.NODE_ENV === "production") {
+  throw new Error("JWT_SECRET deve ter pelo menos 32 caracteres em produção.");
+}
+
+const secret = configuredSecret || DEV_SECRET;
 
 export function createAdminToken(): string {
-  return jwt.sign({ role: "admin" }, secret, { expiresIn: "12h" });
+  return jwt.sign({ role: "admin" }, secret, { expiresIn: "12h", algorithm: "HS256" });
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -15,7 +26,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     return;
   }
   try {
-    const payload = jwt.verify(token, secret) as { role?: string };
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as { role?: string };
     if (payload.role !== "admin") throw new Error("forbidden");
     next();
   } catch {
