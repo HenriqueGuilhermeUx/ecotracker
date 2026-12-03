@@ -47,7 +47,9 @@ const quoteSchema = z.object({
 // Limite simples por IP para a rota pública de cotação (protege o cálculo e o Valhalla).
 const hits = new Map<string, { count: number; resetAt: number }>();
 function rateLimited(req: Request, limit = 120): boolean {
-  const key = req.ip || "unknown";
+  // A API roda atrás do proxy do Render sem `trust proxy`: req.ip seria o mesmo para todos.
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const key = forwarded || req.ip || "unknown";
   const now = Date.now();
   const entry = hits.get(key);
   if (!entry || entry.resetAt < now) {
