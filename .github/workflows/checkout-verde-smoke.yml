@@ -1,0 +1,27 @@
+name: Checkout Verde smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checkout-verde:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+      - name: Backend install
+        working-directory: backend
+        run: npm install --include=dev --silent
+      - name: Backend build
+        working-directory: backend
+        run: npm run build
+      - name: Emissions, pricing and integration safety
+        run: node backend/scripts/checkout-offset-smoke.mjs
+      - name: Widget syntax
+        run: node --check frontend/public/checkout-verde.js
+      - name: WooCommerce plugin syntax
+        run: php -l integrations/woocommerce/ecotracker-checkout-verde/ecotracker-checkout-verde.php

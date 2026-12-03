@@ -146,9 +146,11 @@ jobs:
           import { pool } from './dist/db.js';
           import { initPrivacyDb } from './dist/privacy-db.js';
           import { initSourcingAutopilotDb } from './dist/sourcing-autopilot.js';
+          import { initCheckoutOffsetDb } from './dist/checkout-offset-db.js';
           try {
             await initPrivacyDb(); console.log('initPrivacyDb OK');
             await initSourcingAutopilotDb(); console.log('initSourcingAutopilotDb OK');
+            await initCheckoutOffsetDb(); console.log('initCheckoutOffsetDb OK');
           } finally {
             await pool.end();
           }
