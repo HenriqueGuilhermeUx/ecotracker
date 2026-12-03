@@ -1,4 +1,5 @@
 import type { Application, NextFunction, Request, Response } from "express";
+import { safeEqual } from "./security.js";
 import { z } from "zod";
 import { requireAdmin } from "./auth.js";
 import { pool } from "./db.js";
@@ -78,7 +79,7 @@ export function registerCorporateBasketPaymentWebhookRoutes(app: Application) {
     const basketCode = parseBasketExternalReference(rawReference);
     if (!basketCode) return next();
 
-    if (!process.env.WOOVI_WEBHOOK_SECRET || one(req.params.secret) !== process.env.WOOVI_WEBHOOK_SECRET) {
+    if (!safeEqual(one(req.params.secret), process.env.WOOVI_WEBHOOK_SECRET)) {
       return res.status(401).json({ error:"Webhook não autorizado" });
     }
     const event = String(body.event || "");

@@ -154,6 +154,14 @@ jobs:
           }
           NODE
 
+      - name: PostgreSQL ECOT Checkout integration smoke
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ecotracker_ci
+          NODE_ENV: test
+          PUBLIC_APP_URL: https://ecotracker10.netlify.app
+        run: node scripts/ecot-checkout-db-smoke.mjs
+
       - name: Frontend install
         working-directory: frontend
         run: npm install --silent

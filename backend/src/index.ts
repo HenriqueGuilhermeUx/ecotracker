@@ -9,6 +9,7 @@ import { createAdminToken, requireAdmin } from "./auth.js";
 import { registerAssetOnChain, registerBatchOnChain } from "./blockchain.js";
 import { initDb, pool, withTransaction } from "./db.js";
 import { uploadToPinata } from "./ipfs.js";
+import { clientIp, createRateLimiter, safeEqual } from "./security.js";
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
@@ -17,6 +18,14 @@ const port = Number(process.env.PORT || 4000);
 app.use(helmet());
 app.use(cors({ origin: process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",") : true }));
 app.use(express.json({ limit: "1mb" }));
+
+// Render e Netlify ficam na frente da API: confia no primeiro proxy para obter o IP real.
+app.set("trust proxy", 1);
+
+// 10 tentativas de login por IP a cada 15 minutos; sucesso zera o contador.
+const loginLimiter = createRateLimiter({ name: "admin-login", windowMs: 15 * 60 * 1000, max: 10 });
+// Formulários públicos legados: 20 envios por IP por hora.
+const publicFormLimiter = createRateLimiter({ name: "public-form", windowMs: 60 * 60 * 1000, max: 20 }).middleware();
 
 app.get("/", (_req, res) => res.json({
   status: "ok",
@@ -27,11 +36,23 @@ app.get("/", (_req, res) => res.json({
 app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "ecotracker-api" }));
 
 app.post("/api/auth/login", (req, res) => {
+  const ip = clientIp(req);
+  const attempt = loginLimiter.hit(ip);
+  if (!attempt.allowed) {
+    res.setHeader("Retry-After", String(attempt.retryAfterSeconds));
+    return res.status(429).json({ error: "Muitas tentativas de login. Aguarde alguns minutos.", code: "RATE_LIMITED" });
+  }
   const parsed = z.object({ email: z.string().email(), password: z.string().min(1) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Dados inválidos" });
-  if (parsed.data.email !== process.env.ADMIN_EMAIL || parsed.data.password !== process.env.ADMIN_PASSWORD) {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  // As duas comparações sempre rodam, em tempo constante, para não revelar qual campo errou.
+  const emailOk = safeEqual(parsed.data.email.trim().toLowerCase(), adminEmail);
+  const passwordOk = safeEqual(parsed.data.password, adminPassword);
+  if (!adminEmail || !adminPassword || !emailOk || !passwordOk) {
     return res.status(401).json({ error: "Credenciais inválidas" });
   }
+  loginLimiter.reset(ip);
   return res.json({ token: createAdminToken() });
 });
 
@@ -61,7 +82,7 @@ app.get("/api/batches", async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post("/api/orders", async (req, res, next) => {
+app.post("/api/orders", publicFormLimiter, async (req, res, next) => {
   const parsed = z.object({
     batchId: z.coerce.number().int().positive(), buyerName: z.string().max(255).optional(),
     buyerEmail: z.string().email(), tokenAmount: z.coerce.number().int().positive(),
@@ -79,7 +100,7 @@ app.post("/api/orders", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post("/api/subscriptions", async (req, res, next) => {
+app.post("/api/subscriptions", publicFormLimiter, async (req, res, next) => {
   const parsed = z.object({ name: z.string().min(2), email: z.string().email(), monthlyAmount: z.coerce.number().positive() }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Dados inválidos" });
   try {
@@ -88,7 +109,7 @@ app.post("/api/subscriptions", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post("/api/rewards/leads", async (req, res, next) => {
+app.post("/api/rewards/leads", publicFormLimiter, async (req, res, next) => {
   const parsed = z.object({ companyName: z.string().min(2), contactName: z.string().min(2), email: z.string().email(), monthlyCustomers: z.coerce.number().int().nonnegative().optional(), message: z.string().max(3000).optional() }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Dados inválidos" });
   try {

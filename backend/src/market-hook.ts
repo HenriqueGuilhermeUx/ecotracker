@@ -70,6 +70,8 @@ import { registerSupplyDeskRoutes } from "./supply-desk-routes.js";
 import { registerVerraSupplyScoutRoutes } from "./verra-supply-scout.js";
 import { enrichX402CfcIfStale, startX402CfcEnrichmentWorker } from "./x402-cfc-enrichment.js";
 import { startCommerceWorker } from "./commerce-service.js";
+import { initEcotCheckoutDb } from "./ecot-checkout-db.js";
+import { registerEcotCheckoutRoutes } from "./ecot-checkout-routes.js";
 
 const proto = express.application as unknown as { listen: (...args: unknown[]) => unknown; __marketInstalled?: boolean; };
 
@@ -141,6 +143,7 @@ if (!proto.__marketInstalled) {
     registerCorporateBasketPaymentRoutes(app);
     registerCorporateBasketFulfillmentRoutes(app);
     registerCorporateBasketRoutes(app);
+    registerEcotCheckoutRoutes(app);
     registerCommerceRoutes(app);
     registerMarketRoutes(app);
 
@@ -170,6 +173,7 @@ if (!proto.__marketInstalled) {
       .then(() => initCorporateBasketFulfillmentDb())
       .then(() => initPrivacyDb())
       .then(() => initSourcingAutopilotDb())
+      .then(() => initEcotCheckoutDb())
       .then(async () => {
         await Promise.allSettled([refreshCarbonmarkIfStale(0),refreshKlimaX402IfStale(0),refreshGoldStandardIfStale(0)]).then((results) => {
           const names = ["carbonmark", "klima-x402", "gold-standard"];

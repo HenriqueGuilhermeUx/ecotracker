@@ -96,6 +96,14 @@ services:
         value: "false"
       - key: REGEN_PUBLISHED_ORDER_LIMIT
         value: "20"
+      - key: ECOT_CHECKOUT_METHODOLOGY_VERSION
+        value: provisional-2026-12
+      - key: ECOT_CHECKOUT_LINEHAUL_KGCO2E_PER_TKM
+        value: "0.1"
+      - key: ECOT_CHECKOUT_LAST_MILE_KGCO2E_PER_PARCEL
+        value: "0.5"
+      - key: ECOT_CHECKOUT_MAX_KG_PER_ORDER
+        value: "10000"
       - key: COMMERCE_WORKER_INTERVAL_MS
         value: "15000"
       - key: CORPORATE_BASKET_PAYMENT_ENABLED
