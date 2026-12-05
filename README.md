@@ -15,6 +15,10 @@ Infraestrutura brasileira para registrar o lastro de créditos de carbono, fraci
 
 O ECOT é uma unidade interna de rastreabilidade e impacto. Não é apresentado como CBE, CRVE, valor mobiliário, investimento ou unidade oficial independente do registro ambiental de origem.
 
+## Checkout Verde
+
+Lojistas oferecem a compensação da emissão da entrega no próprio checkout (widget JS ou plugin WooCommerce), com certificado por pedido e fatura mensal. Ver [`docs/CHECKOUT_VERDE.md`](docs/CHECKOUT_VERDE.md).
+
 ## Desenvolvimento local
 
 ```bash

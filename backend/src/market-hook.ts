@@ -52,6 +52,9 @@ import { initMarketSignalQualificationDb } from "./market-signal-qualification-d
 import { registerMarketSignalQualificationRoutes } from "./market-signal-qualification-routes.js";
 import { refreshCarbonmarkIfStale } from "./carbonmark.js";
 import { registerCommerceRoutes } from "./commerce-routes.js";
+import { initCheckoutOffsetDb } from "./checkout-offset-db.js";
+import { registerCheckoutOffsetRoutes } from "./checkout-offset-routes.js";
+import { startCheckoutOffsetWorker } from "./checkout-offset-service.js";
 import { registerEligibilityRoutes } from "./eligibility-routes.js";
 import { enrichGoldStandardIfStale, startGoldStandardEnrichmentWorker } from "./gold-standard-enrichment.js";
 import { registerGoldStandardRoutes } from "./gold-standard-routes.js";
@@ -142,6 +145,7 @@ if (!proto.__marketInstalled) {
     registerCorporateBasketFulfillmentRoutes(app);
     registerCorporateBasketRoutes(app);
     registerCommerceRoutes(app);
+    registerCheckoutOffsetRoutes(app);
     registerMarketRoutes(app);
 
     void initMarketDb()
@@ -170,6 +174,7 @@ if (!proto.__marketInstalled) {
       .then(() => initCorporateBasketFulfillmentDb())
       .then(() => initPrivacyDb())
       .then(() => initSourcingAutopilotDb())
+      .then(() => initCheckoutOffsetDb())
       .then(async () => {
         await Promise.allSettled([refreshCarbonmarkIfStale(0),refreshKlimaX402IfStale(0),refreshGoldStandardIfStale(0)]).then((results) => {
           const names = ["carbonmark", "klima-x402", "gold-standard"];
@@ -186,6 +191,7 @@ if (!proto.__marketInstalled) {
         startDemandAutopilotWorker();
         startExecutionReadinessWorker();
         startCommerceWorker();
+        startCheckoutOffsetWorker();
         return original.apply(this, args);
       })
       .catch((error) => { console.error("[commerce] initialization failed", error); process.exit(1); });

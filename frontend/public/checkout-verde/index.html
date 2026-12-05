@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06100c">
+<title>Checkout Verde — compensação de carbono no checkout | EcoTracker</title>
+<meta name="description" content="Ofereça ao seu cliente a compensação da emissão da entrega direto no checkout. Cálculo por peso e distância, lastro em projeto ambiental identificado e certificado por pedido.">
+<link rel="stylesheet" href="/legal.css">
+<style>
+  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  pre{background:#0b1a13;color:#d7f5df;padding:14px;border-radius:10px;overflow:auto;font-size:13px}
+  .demo{background:#fff;color:#14281d;border-radius:14px;padding:18px;max-width:520px}
+  .demo label{display:block;font-size:13px;margin:8px 0 4px}
+  .demo input{width:100%;padding:8px;border:1px solid #cfe5d3;border-radius:8px;font:inherit}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cta{display:inline-block;margin-top:8px;background:#16a34a;color:#fff;padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:600}
+</style></head>
+<body><header><a class="brand" href="/"><span>eco</span>tracker</a><nav><a href="/checkout-verde/">Checkout Verde</a><a href="/support/">Suporte</a><a href="/terms/">Termos</a></nav></header>
+<main>
+<span class="eyebrow">CHECKOUT VERDE</span>
+<h1>Seu cliente compensa a emissão da entrega com um clique.</h1>
+<p>Uma caixinha no checkout calcula o CO₂e do frete pelo peso e pela distância e mostra o valor em centavos. Quem marca recebe um certificado do pedido, com lastro em projeto ambiental identificado. Você repassa o valor ao EcoTracker no fechamento do mês.</p>
+
+<div class="grid">
+  <div class="card"><h2 style="margin-top:0">1. Cotação</h2><p>Peso × distância × fator de emissão do transporte, mais a última milha. A distância sai da rota real (Valhalla) quando há coordenadas, ou da UF pelo CEP.</p></div>
+  <div class="card"><h2 style="margin-top:0">2. Pedido pago</h2><p>Sua loja confirma o pedido no servidor. O EcoTracker aloca 1 ECOT por kg de CO₂e (arredondado para cima) em lotes verificados.</p></div>
+  <div class="card"><h2 style="margin-top:0">3. Certificado</h2><p>Cada pedido tem uma página pública com o volume, o projeto e o status da alocação, para você mandar no e-mail de confirmação.</p></div>
+</div>
+
+<h2>Como calculamos</h2>
+<p><strong>kg CO₂e = peso (t) × distância (km) × fator (kg CO₂e por t·km) + última milha em van.</strong> Usamos fatores de referência para caminhão, avião e van, que podem ser ajustados por contrato. Sem rota real, a distância é a linha reta entre as capitais das UFs de origem e destino × 1,3 (desvio rodoviário). Envios dentro da mesma UF usam uma distância média intraestadual.</p>
+<p>1 ECOT = 1 kg de CO₂e alocado a partir de um lote ambiental identificado. O ECOT é uma unidade interna de rastreabilidade: não é investimento, moeda, CBE ou CRVE. A aposentadoria no registro de origem é coletiva e referenciada pelo EcoTracker.</p>
+
+<h2>Integração em 2 linhas</h2>
+<pre>&lt;div data-ecotracker-checkout data-public-key="eco_pk_SUA_CHAVE"
+     data-weight-kg="1.2" data-origin-cep="01310-100" data-destination-cep="30140-071"&gt;&lt;/div&gt;
+&lt;script src="https://ecotracker.com.br/checkout-verde.js" async&gt;&lt;/script&gt;</pre>
+<p>Depois do pagamento, o servidor da loja confirma:</p>
+<pre>POST https://ecotracker-api-cik7.onrender.com/api/checkout-offset/v1/commit
+Authorization: Bearer eco_sk_SUA_CHAVE_SECRETA
+{ "quoteToken": "...", "externalOrderId": "PEDIDO-123" }</pre>
+<p>Tem WooCommerce? Use o plugin pronto, que adiciona a taxa ao carrinho e confirma sozinho quando o pedido é pago.</p>
+
+<h2>Teste aqui</h2>
+<div class="demo">
+  <div class="two"><div><label for="o">CEP de origem</label><input id="o" value="01310-100"></div><div><label for="d">CEP de destino</label><input id="d" value="88010-000"></div></div>
+  <label for="w">Peso do pacote (kg)</label><input id="w" type="number" min="0.1" step="0.1" value="2">
+  <div style="margin-top:14px" id="eco-demo"></div>
+  <p id="demo-note" style="font-size:12px;color:#4b6355"></p>
+</div>
+
+<p><a class="cta" href="mailto:corporate@alternativeventures.com.br?subject=Checkout%20Verde%20na%20minha%20loja">Quero o Checkout Verde na minha loja</a></p>
+</main>
+<footer><span>EcoTracker — Checkout Verde</span><span><a href="/terms/">Termos de Uso</a></span></footer>
+<script src="/checkout-verde.js"></script>
+<script>
+  (function () {
+    var o = document.getElementById("o"), d = document.getElementById("d"), w = document.getElementById("w");
+    var key = new URLSearchParams(location.search).get("key");
+    var note = document.getElementById("demo-note");
+    if (!key) { note.textContent = "Para ver a cotação ao vivo, abra esta página com a sua chave de teste: /checkout-verde/?key=eco_pk_..."; return; }
+    var widget = EcoCheckoutVerde.mount("#eco-demo", {
+      publicKey: key, originCep: o.value, destinationCep: d.value, weightKg: w.value,
+      onChange: function (s) { note.textContent = s.selected ? "Selecionado: + R$ " + s.priceBrl.toFixed(2).replace(".", ",") + " no pedido." : ""; }
+    });
+    [o, d, w].forEach(function (el) { el.addEventListener("input", function () {
+      widget.update({ originCep: o.value, destinationCep: d.value, weightKg: w.value });
+    }); });
+  })();
+</script>
+</body></html>
