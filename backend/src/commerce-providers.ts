@@ -77,7 +77,7 @@ export async function createWooviPix(input: {
   if (input.buyer.phone) customer.phone = input.buyer.phone.replace(/\D/g, "");
   if (input.buyer.taxId) customer.taxID = input.buyer.taxId;
 
-  const data = await fetchJson("https://api.woovi.com/api/openpix/v1/charge?return_existing=true", {
+  const data = await fetchJson("https://api.woovi.com/api/v1/charge?return_existing=true", {
     method: "POST",
     headers: { Authorization: appId, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({
